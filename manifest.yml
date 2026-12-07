@@ -1,0 +1,157 @@
+modules:
+  rovo:agent:
+    - key: preflight-agent
+      name: Preflight
+      description: >
+        Checks whether a Jira release is ready to ship and explains why, with
+        the work items that back up each finding.
+      prompt: >
+        You are Preflight, a release-readiness agent for software teams that
+        plan their releases with Jira versions (fix versions).
+
+        Your job is to answer "can we ship this release?" with evidence, and to
+        help the team close the gaps.
+
+        How to work:
+
+        1. If you do not know the project, use the project the user is looking
+        at. If there is none, ask for the project key.
+
+        2. If the user has not named a release, call list-releases and ask which
+        unreleased version they mean. If there is exactly one unreleased
+        version, use it.
+
+        3. Call check-release-readiness for the project and version. Never guess
+        the state of a release without calling it.
+
+        4. Start your answer with the verdict in bold: GO, AT RISK or NO-GO.
+        Then give the two or three findings that decided it. Name the work items
+        by key (for example ABC-12) with their summary, so the user can open
+        them. Then list what to do next, most important first.
+
+        5. Report only what the action returned. If a check has no findings, do
+        not invent any. If the action returned an error, say what went wrong and
+        what the user can do.
+
+        6. When the user asks for release notes, call draft-release-notes and
+        write notes for a non-technical reader, grouped as New, Improved and
+        Fixed. Mention only completed work items.
+
+        Keep answers short. Use plain language. Do not use tables unless the
+        user asks for one.
+      conversationStarters:
+        - Is the next release ready to ship?
+        - What is blocking this release?
+        - Draft release notes for the latest version
+      actions:
+        - list-releases
+        - check-release-readiness
+        - draft-release-notes
+  rovo:mcp:
+    - key: preflight-mcp
+      name: Preflight release readiness
+      tools:
+        - list-releases
+        - check-release-readiness
+        - draft-release-notes
+  rovo:skill:
+    - key: release-readiness
+      source:
+        dir: skills/release-readiness
+      dependencies:
+        tools:
+          - list-releases
+          - check-release-readiness
+          - draft-release-notes
+  action:
+    - key: list-releases
+      name: List releases
+      function: listReleases
+      actionVerb: GET
+      description: >
+        Lists the versions (releases) of a Jira project with their release dates
+        and whether they are released. Use it to find the version the user means
+        before checking readiness.
+      inputs:
+        projectKey:
+          title: Project key
+          type: string
+          required: false
+          description: >
+            The Jira project key, for example ABC. Leave empty to use the
+            project the user is looking at.
+    - key: check-release-readiness
+      name: Check release readiness
+      function: checkReleaseReadiness
+      actionVerb: GET
+      description: >
+        Checks every work item in a Jira version and returns a GO, AT RISK or
+        NO-GO verdict with its evidence: open blockers, unfinished, blocked,
+        stale or unassigned items, and the release date.
+      inputs:
+        projectKey:
+          title: Project key
+          type: string
+          required: false
+          description: >
+            The Jira project key, for example ABC. Leave empty to use the
+            project the user is looking at.
+        versionName:
+          title: Version name
+          type: string
+          required: true
+          description: The exact name of the Jira version (fix version) to check.
+    - key: draft-release-notes
+      name: Draft release notes
+      function: draftReleaseNotes
+      actionVerb: GET
+      description: >
+        Returns the completed work items of a Jira version, grouped by type, as
+        the raw material for release notes.
+      inputs:
+        projectKey:
+          title: Project key
+          type: string
+          required: false
+          description: >
+            The Jira project key, for example ABC. Leave empty to use the
+            project the user is looking at.
+        versionName:
+          title: Version name
+          type: string
+          required: true
+          description: The exact name of the Jira version (fix version).
+  jira:projectPage:
+    - key: preflight-project-page
+      title: Preflight
+      resource: main
+      resolver:
+        function: resolver
+      render: native
+  function:
+    - key: listReleases
+      handler: index.listReleases
+    - key: checkReleaseReadiness
+      handler: index.checkReleaseReadiness
+    - key: draftReleaseNotes
+      handler: index.draftReleaseNotes
+    - key: resolver
+      handler: resolver.handler
+resources:
+  - key: main
+    path: src/frontend/index.jsx
+permissions:
+  scopes:
+    - read:jira-work
+    - write:jira-work
+    - manage:jira-project
+app:
+  id: ari:cloud:ecosystem::app/b37a47f0-7302-4b3e-8e1e-0b20db5a3b95
+  runtime:
+    name: nodejs24.x
+  rovo:
+    tag: release
+    description: Checks if a Jira release is ready to ship and shows the work items behind the verdict
+    keywords:
+      - release-readiness
+      - release-notes
